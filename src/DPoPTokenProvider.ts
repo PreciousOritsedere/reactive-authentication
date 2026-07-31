@@ -20,6 +20,14 @@ interface IssuerSession {
     refreshToken: string | undefined
     /** Epoch milliseconds after which the access token is considered expired, or undefined when the server gave no expiry. */
     expiresAt: number | undefined
+    /** The WebID the id_token asserted, which Solid-OIDC requires the server to include. */
+    webId: string | undefined
+}
+
+/** Solid-OIDC requires the id_token to carry the user's WebID (Solid-OIDC §7). */
+function webIdFrom(result: oauth.TokenEndpointResponse): string | undefined {
+    const webId = oauth.getValidatedIdTokenClaims(result)?.webid
+    return typeof webId === "string" ? webId : undefined
 }
 
 /**
@@ -55,6 +63,26 @@ export class DPoPTokenProvider implements TokenProvider {
 
     async matches(request: Request): Promise<boolean> {
         return true
+    }
+
+    /**
+     * The WebID this issuer asserted for the user, taken from the id_token's
+     * `webid` claim (Solid-OIDC §7).
+     *
+     * @remarks
+     * Resolves to undefined until a flow for this issuer has completed, and never
+     * starts one: an app signing in with only an issuer calls this after its first
+     * authenticated request to learn who it is signed in as.
+     */
+    async webId(issuer: URL): Promise<string | undefined> {
+        const pending = this.#sessions.get(issuer.href)
+        if (pending === undefined) return undefined
+
+        try {
+            return (await pending).webId
+        } catch {
+            return undefined
+        }
     }
 
     async upgrade(request: Request): Promise<Request> {
@@ -158,6 +186,7 @@ export class DPoPTokenProvider implements TokenProvider {
             accessToken: tokenResult.access_token,
             refreshToken: tokenResult.refresh_token ?? refreshToken,
             expiresAt: expiresAt(tokenResult),
+            webId: webIdFrom(tokenResult) ?? session.webId,
         }
     }
 
@@ -266,6 +295,7 @@ export class DPoPTokenProvider implements TokenProvider {
             accessToken: tokenResult.access_token,
             refreshToken: tokenResult.refresh_token,
             expiresAt: expiresAt(tokenResult),
+            webId: webIdFrom(tokenResult),
         }
     }
 

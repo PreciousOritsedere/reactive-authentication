@@ -93,6 +93,38 @@ describe("DPoPTokenProvider session cache", () => {
     })
 })
 
+describe("DPoPTokenProvider WebID", () => {
+    beforeEach(async () => {
+        as = await createFakeAuthorizationServer()
+        vi.stubGlobal("fetch", as.fetch)
+    })
+
+    it("reports the WebID the id_token asserted once a flow has completed", async () => {
+        const {provider} = makeProvider()
+
+        await provider.upgrade(new Request("https://pod.test/private"))
+
+        await expect(provider.webId(new URL(as.issuer))).resolves.toBe("https://pod.test/profile/card#me")
+    })
+
+    it("reports nothing before a flow has run, without starting one", async () => {
+        const {provider, getCode} = makeProvider()
+
+        await expect(provider.webId(new URL(as.issuer))).resolves.toBeUndefined()
+        expect(getCode).not.toHaveBeenCalled()
+    })
+
+    it("reports nothing when the server omits the claim", async () => {
+        as = await createFakeAuthorizationServer({webId: null})
+        vi.stubGlobal("fetch", as.fetch)
+        const {provider} = makeProvider()
+
+        await provider.upgrade(new Request("https://pod.test/private"))
+
+        await expect(provider.webId(new URL(as.issuer))).resolves.toBeUndefined()
+    })
+})
+
 describe("DPoPTokenProvider refresh tokens", () => {
     beforeEach(async () => {
         as = await createFakeAuthorizationServer({
